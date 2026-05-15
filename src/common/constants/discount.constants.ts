@@ -1,0 +1,1 @@
+export const SALES_FUNNEL_DISCOUNT_RATE = 10;

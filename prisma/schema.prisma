@@ -1,0 +1,492 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  // fields
+  id                   Int             @id @default(autoincrement())
+  provider             AccountProvider
+  providerAccountId    String          @map("provider_account_id") @db.VarChar(100)
+  refreshToken         String?         @map("refresh_token") @db.Text
+  accessToken          String?         @map("access_token") @db.Text
+  accessTokenExpiresAt Int?            @map("access_token_expires_at")
+  // foreign keys
+  clientId             String          @map("client_id")
+  // metadata
+  createdAt            DateTime        @default(now()) @map("created_at")
+  updatedAt            DateTime        @updatedAt @map("updated_at")
+  // relations
+  client               Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Admin {
+  // fields
+  id                  String    @id
+  passwordHash        String    @map("password_hash") @db.Char(60)
+  failedLoginAttempts Int
+  isLocked            Boolean   @default(false)
+  lockoutUntil        DateTime?
+  // metadata
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  // relations
+  asUser              User      @relation(fields: [id], references: [id], onDelete: Cascade)
+
+  @@map("admins")
+}
+
+model Client {
+  // fields
+  id                          String                        @id
+  status                      ClientStatus                  @default(active)
+  oauthExchangeTokenHash      String?                       @map("oauth_exchange_token_hash") @db.Char(64)
+  data_deletion_scheduled_for DateTime?                     @map("data_deletion_scheduled_for")
+  // metadata
+  createdAt                   DateTime                      @default(now()) @map("created_at")
+  updatedAt                   DateTime                      @updatedAt @map("updated_at")
+  // relations
+  asUser                      User                          @relation(fields: [id], references: [id], onDelete: Cascade)
+  accounts                    Account[]
+  payments                    Payment[]
+  dayProgress                 ClientDayProgress[]
+  exerciseGroupProgress       ClientExerciseGroupProgress[]
+  weekProgress                ClientWeekProgress[]
+  courseProgress              ClientCourseProgress[]
+  purchasedPlan               ClientPlan?
+
+  @@map("clients")
+}
+
+model ClientPlan {
+  // fields
+  id        String   @id @default(uuid())
+  // metadata
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  // foreign keys
+  clientId  String   @unique @map("client_id")
+  planId    String   @map("plan_id")
+  paymentId String   @unique @map("payment_id")
+  // relations
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  plan      Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@map("client_plans")
+}
+
+model Course {
+  // fields
+  id               String                 @id @default(uuid())
+  title            String                 @unique @db.VarChar(64)
+  numericOrder     Int                    @map("numeric_order")
+  // foreign keys
+  blockingCourseId String?                @map("blocking_course_id")
+  programId        String                 @map("program_id")
+  requiredPlanId   String                 @map("required_plan_id")
+  // metadata
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+  // relations
+  weeks            Week[]
+  blockedBy        Course?                @relation("CourseBlocking", fields: [blockingCourseId], references: [id], onDelete: SetNull)
+  thisBlocks       Course[]               @relation("CourseBlocking")
+  program          Program                @relation(fields: [programId], references: [id], onDelete: Cascade)
+  requiredPlan     Plan                   @relation(fields: [requiredPlanId], references: [id], onDelete: NoAction)
+  clientProgress   ClientCourseProgress[]
+
+  @@map("courses")
+}
+
+model ClientCourseProgress {
+  // fields
+  id        String   @id @default(uuid())
+  completed Boolean  @default(false)
+  // metadata
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  // foreign keys
+  clientId  String   @map("client_id")
+  courseId  String   @map("course_id")
+  // relations
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, courseId])
+  @@map("client_course_progress")
+}
+
+model CustomerReview {
+  // fields
+  id               Int                @id @default(autoincrement())
+  reviewerFullname String             @map("reviewer_fullname") @db.VarChar(64)
+  type             CustomerReviewType
+  videoS3Key       String?            @db.VarChar(255)
+  avatarFilename   String?            @map("avatar_file_name") @db.VarChar(255)
+  body             String?            @db.Text
+  rating           Int?
+  // metadata
+  displayOrder     Int                @map("display_order")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  @@map("customer_reviews")
+}
+
+model Day {
+  // fields
+  id                String              @id @default(uuid())
+  numericOrder      Int                 @map("numeric_order")
+  title             String              @db.VarChar(64)
+  thumbnailFilename String              @map("thumbnail_filename") @db.VarChar(255)
+  // metadata
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+  // foreign keys
+  weekId            String              @map("week_id")
+  // relations
+  week              Week                @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  exerciseGroups    ExerciseGroup[]
+  clientProgress    ClientDayProgress[]
+
+  @@map("days")
+}
+
+model DiscountCode {
+  // fields
+  id                 String       @id @default(uuid())
+  code               String       @unique @db.VarChar(32)
+  discountPercentage Float?       @map("discount_percentage")
+  discountAmount     Int?         @map("discount_amount")
+  discountType       DiscountType @default(percentage) @map("discount_type")
+  startsAt           DateTime?    @map("starts_at")
+  expiresAt          DateTime?    @map("expires_at")
+  usageLimit         Int?         @map("usage_limit")
+  usageCount         Int          @default(0) @map("usage_count")
+  isActive           Boolean      @default(true) @map("is_active")
+  // metadata
+  createdAt          DateTime     @default(now()) @map("created_at")
+  updatedAt          DateTime     @updatedAt @map("updated_at")
+
+  @@map("discount_codes")
+}
+
+model Exercise {
+  // fields
+  id             String                          @id @default(uuid())
+  title          String                          @db.VarChar(64)
+  instructions   String?                         @db.Text
+  // metadata
+  createdAt      DateTime                        @default(now()) @map("created_at")
+  updatedAt      DateTime                        @updatedAt @map("updated_at")
+  // foreign keys
+  videoId        String                          @map("video_id")
+  // relations
+  video          Video                           @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  groupRelations ExerciseGroupExerciseRelation[]
+
+  @@map("exercises")
+}
+
+model Payment {
+  // fields
+  id                      String          @id @default(uuid())
+  stripeSessionId         String?         @unique @map("stripe_session_id") @db.VarChar(255)
+  method                  PaymentMethod   @default(stripe)
+  status                  PaymentStatus   @default(pending)
+  currency                String          @default("USD") @db.Char(3)
+  amount                  Int             @map("amount")
+  salesFunnelDiscountInfo String?         @map("sales_funnel_discount_info")
+  discountCodeId          String?         @map("discount_code_id")
+  discountInfo            String?         @map("discount_info") @db.VarChar(64)
+  purchaserName           String          @map("purchaser_name") @db.VarChar(64)
+  purchaserPhone          String          @map("purchaser_phone") @db.VarChar(32)
+  purchaserDOB            DateTime        @map("purchaser_dob") @db.Date
+  // foreign keys
+  clientId                String?         @map("client_id")
+  // metadata
+  createdAt               DateTime        @default(now()) @map("created_at")
+  updatedAt               DateTime        @updatedAt @map("updated_at")
+  // relations
+  client                  Client?         @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientPlan              ClientPlan?
+  paymentForPlan          PaymentForPlan?
+
+  @@index([clientId, status])
+  @@map("payments")
+}
+
+model PaymentForPlan {
+  // fields
+  id        Int      @id @default(autoincrement())
+  // foreign keys
+  paymentId String   @unique @map("payment_id")
+  planId    String   @map("plan_id")
+  // metadata
+  createdAt DateTime @default(now()) @map("created_at")
+  // relations
+  payment   Payment  @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  plan      Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@map("payments_for_plans")
+}
+
+model ExerciseGroup {
+  // fields
+  id                String                          @id @default(uuid())
+  title             String                          @db.VarChar(64)
+  numericOrder      Int                             @map("numeric_order")
+  // metadata
+  createdAt         DateTime                        @default(now()) @map("created_at")
+  updatedAt         DateTime                        @updatedAt @map("updated_at")
+  // foreign keys
+  dayId             String                          @map("day_id")
+  // relations
+  day               Day                             @relation(fields: [dayId], references: [id], onDelete: Cascade)
+  clientProgress    ClientExerciseGroupProgress[]
+  exerciseRelations ExerciseGroupExerciseRelation[]
+
+  @@map("exercise_groups")
+}
+
+model ExerciseGroupExerciseRelation {
+  // fields
+  id           String        @id @default(uuid())
+  numericOrder Int           @map("numeric_order")
+  scheme       String        @db.VarChar(64)
+  // metadata
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  // foreign keys
+  groupId      String        @map("group_id")
+  exerciseId   String        @map("exercise_id")
+  // relations
+  group        ExerciseGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  exercise     Exercise      @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@map("exercise_group_exercise_relations")
+}
+
+model Program {
+  // fields
+  id        String   @id @default(uuid())
+  title     String   @unique @db.VarChar(64)
+  // metadata
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  // relations
+  courses   Course[]
+
+  @@map("programs")
+}
+
+model Plan {
+  // fields
+  id                        String            @id @default(uuid())
+  title                     String            @db.VarChar(64)
+  currentPrice              Int               @map("current_price")
+  isMostPopular             Boolean           @default(false) @map("is_most_popular")
+  level                     Int               @unique
+  // metadata
+  createdAt                 DateTime          @default(now()) @map("created_at")
+  updatedAt                 DateTime          @updatedAt @map("updated_at")
+  // foreign keys
+  // relations
+  coursesRequiringThis      Course[]
+  rulesForUpgradingToThis   PlanUpgradeRule[] @relation("PlanUpgradeRuleTargetPlan")
+  rulesForUpgradingFromThis PlanUpgradeRule[] @relation("PlanUpgradeRuleSourcePlan")
+  clients                   ClientPlan[]
+  payments                  PaymentForPlan[]
+
+  @@map("plans")
+}
+
+model PlanUpgradeRule {
+  // fields
+  id             Int      @id @default(autoincrement())
+  discountAmount Int      @map("upgrade_discount_amount")
+  // metadata
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  // foreign keys
+  targetPlanId   String   @map("target_plan_id")
+  sourcePlanId   String   @map("source_plan_id")
+  // relations
+  sourcePlan     Plan     @relation("PlanUpgradeRuleSourcePlan", fields: [sourcePlanId], references: [id], onDelete: Cascade)
+  targetPlan     Plan     @relation("PlanUpgradeRuleTargetPlan", fields: [targetPlanId], references: [id], onDelete: Cascade)
+
+  @@unique([sourcePlanId, targetPlanId])
+  @@map("plan_upgrade_rules")
+}
+
+model User {
+  // fields
+  id        String        @id @default(uuid())
+  email     String        @unique @db.VarChar(100)
+  name      String        @db.VarChar(32)
+  // metadata
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+  // relations
+  asAdmin   Admin?
+  asClient  Client?
+  sessions  UserSession[]
+
+  @@map("users")
+}
+
+model ClientDayProgress {
+  // fields
+  id        String   @id @default(uuid())
+  completed Boolean  @default(false)
+  // metadata
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  // foreign keys
+  clientId  String   @map("client_id")
+  dayId     String   @map("day_id")
+  // relations
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  day       Day      @relation(fields: [dayId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, dayId])
+  @@map("client_day_progress")
+}
+
+model ClientExerciseGroupProgress {
+  // fields
+  id        String        @id @default(uuid())
+  completed Boolean       @default(false)
+  // metadata
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+  // foreign keys
+  clientId  String        @map("client_id")
+  groupId   String        @map("group_id")
+  // relations
+  client    Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  group     ExerciseGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, groupId])
+  @@map("client_exercise_group_progress")
+}
+
+model UserSession {
+  // fields
+  id        String   @id @default(uuid())
+  tokenHash String   @map("token_hash") @db.Char(64)
+  expiresAt DateTime @map("expires_at")
+  deviceId  String   @map("device_id")
+  // metadata
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  // foreign keys
+  userId    String   @map("user_id")
+  //relations
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, map: "user_session_user_id")
+
+  @@unique([userId, deviceId])
+  @@map("user_sessions")
+}
+
+model ClientWeekProgress {
+  // fields
+  id        String   @id @default(uuid())
+  completed Boolean  @default(false)
+  // metadata
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  // foreign keys
+  clientId  String   @map("client_id")
+  weekId    String   @map("week_id")
+  // relations
+  client    Client   @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  week      Week     @relation(fields: [weekId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, weekId])
+  @@map("client_week_progress")
+}
+
+model Video {
+  // fields
+  id                String     @id @default(uuid())
+  url               String
+  s3Key             String     @map("s3_key")
+  durationInSeconds Int?       @map("duration_in_seconds")
+  // metadata
+  createdAt         DateTime   @default(now()) @map("created_at")
+  updatedAt         DateTime   @updatedAt @map("updated_at")
+  // relations
+  exercises         Exercise[]
+
+  @@map("videos")
+}
+
+model Week {
+  // fields
+  id             String               @id @default(uuid())
+  numericOrder   Int                  @map("numeric_order")
+  // metadata
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+  // foreign keys
+  courseId       String               @map("course_id")
+  // relations
+  course         Course               @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  days           Day[]
+  clientProgress ClientWeekProgress[]
+
+  @@map("weeks")
+}
+
+enum AccountProvider {
+  google
+  facebook
+}
+
+enum ClientStatus {
+  active
+  inactive
+}
+
+enum CustomerReviewType {
+  video
+  text
+}
+
+enum DiscountType {
+  percentage
+  fixedAmount
+}
+
+enum Gender {
+  male
+  female
+  mixed
+}
+
+enum PaymentMethod {
+  stripe
+  manual
+}
+
+enum PaymentStatus {
+  pending
+  completed
+  expired
+  cancelled
+}

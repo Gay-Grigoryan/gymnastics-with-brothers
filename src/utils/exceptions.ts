@@ -1,0 +1,25 @@
+export class InternalException extends Error {
+  constructor(
+    public message: string,
+    public code: number
+  ) {
+    super(message);
+  }
+}
+
+export const AUTH_EXCEPTION_CODE_PREFIX = 1000;
+export const PROGRAM_EXCEPTION_CODE_PREFIX = 1200;
+export const PAYMENT_EXCEPTION_CODE_PREFIX = 1300;
+export const STRIPE_EXCEPTION_CODE_PREFIX = 1400;
+export const CUSTOMER_REVIEW_EXCEPTION_CODE_PREFIX = 1500;
+export const CLIENT_EXCEPTION_CODE_PREFIX = 1600;
+export const CLIENT_FOR_ADMIN_EXCEPTION_CODE_PREFIX = 1700;
+export const RESEND_EXCEPTION_CODE_PREFIX = 1800;
+export const VIDEO_EXCEPTION_CODE_PREFIX = 1900;
+export const DISCOUNT_CODE_FOR_ADMIN_EXCEPTION_CODE_PREFIX = 2000;
+export const DISCOUNT_CODE_EXCEPTION_CODE_PREFIX = 2100;
+export const COURSE_EXCEPTION_CODE_PREFIX = 2200;
+export const DAY_EXCEPTION_CODE_PREFIX = 2300;
+export const GROUP_EXCEPTION_CODE_PREFIX = 2400;
+export const EXERCISE_EXCEPTION_CODE_PREFIX = 2500;
+export const PLAN_EXCEPTION_CODE_PREFIX = 2600;
